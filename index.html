@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>CT71.A5.S360SCP · IBM 360/75 control panel (WebGL)</title>
+<style>
+  :root { --bar: #1c1c1f; --line: #333338; --ink: #e8e4da; --dim: #9a968c; --amber: #e0a84a; --red: #e0483c; }
+  html, body { margin: 0; height: 100%; background: #0e0e10; overflow: hidden; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  body { display: flex; flex-direction: row; }
+  #stage { position: relative; flex: 1 1 auto; min-width: 0; }
+  #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #hud { position: absolute; left: 10px; top: 8px; font: 11px/1.45 ui-monospace, Consolas, monospace; color: rgba(232,228,218,0.7); pointer-events: none; white-space: pre; display: none; }
+  body.info #hud { display: block; }
+  #copy { position: absolute; left: 10px; bottom: 6px; font-size: 10.5px; color: rgba(232,228,218,0.5); pointer-events: none; }
+  #toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: 80%; padding: 7px 14px; border-radius: 6px; background: rgba(25,25,28,0.92);
+    border: 1px solid #444; display: none; z-index: 7; }
+  #toast.on { display: block; } #toast a { color: var(--amber); }
+  #recDot { position: absolute; right: 14px; top: 12px; padding: 4px 10px; border-radius: 20px; background: rgba(35,34,43,.8); font-weight: 600; display: none; }
+  body.recording #recDot { display: block; }
+  #recDot i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--red); margin-right: 6px; animation: blink 1s steps(2) infinite; vertical-align: -1px; }
+  @keyframes blink { 50% { opacity: 0; } }
+  #barBtn { position: absolute; right: 10px; bottom: 10px; z-index: 6; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.25);
+    background: rgba(30,30,32,0.75); color: #eee; font-size: 18px; cursor: pointer; }
+  #bar { flex: 0 0 250px; display: flex; flex-direction: column; gap: 8px; padding: 12px 10px; background: var(--bar); border-left: 1px solid var(--line); overflow-y: auto; }
+  body.nobar #bar { display: none; }
+  #bar h2 { font-size: 14px; margin: 0; } #bar .ver { font-weight: 400; color: var(--dim); font-size: 11px; display: block; }
+  #bar .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #bar button { background: #34343a; color: #eee; border: 1px solid #555; border-radius: 4px; padding: 6px 4px; cursor: pointer; font-size: 12px; }
+  #bar button:hover { background: #45454c; }
+  #bar button.big { font-size: 13px; font-weight: 600; padding: 8px 4px; }
+  #b_record.on { background: #6a2a30; border-color: var(--red); }
+  #b_record::before { content: "● "; color: var(--red); }
+  #b_sound.off { color: #999; text-decoration: line-through; }
+  #bar label { display: block; } #bar select { float: right; background: #2a2a2e; color: #eee; border: 1px solid #555; max-width: 120px; }
+  #bar .sl input { width: 100%; margin: 2px 0 0; } #bar output { float: right; color: #d8c9a8; }
+  #bar .sec { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+  #bar .t { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  #midiSt, #recSt { font-size: 11.5px; color: #d8c9a8; }
+  #bar a { color: var(--amber); }
+  #b_halt { font-size: 14px; font-weight: 700; padding: 9px 4px; letter-spacing: .08em; }
+  #b_halt.on { background: #7a2020; border-color: var(--red); color: #fff; }
+  #bar .ramp { display: grid; grid-template-columns: 26px 1fr 26px; gap: 6px; align-items: end; }
+  #bar .ramp button { padding: 3px 0; }
+  #bar .ramp .sl { min-width: 0; }
+  #help { position: absolute; left: 12px; top: 12px; width: min(560px, calc(100% - 24px)); max-height: calc(100% - 60px); overflow: auto; padding: 12px 18px; z-index: 6;
+    background: rgba(20,20,22,0.95); border: 1px solid #444; border-radius: 8px; display: none; }
+  body.info #help { display: block; }
+  #help h3 { margin: 4px 0 6px; } #help h4 { margin: 12px 0 4px; color: var(--amber); }
+  #help p, #help li { color: #d6d2c8; } #help kbd { font: 11px ui-monospace, Consolas, monospace; background: #45424f; border-radius: 4px; padding: 1px 5px; }
+  #help .x { float: right; background: #34343a; color: #eee; border: 1px solid #555; border-radius: 4px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="hud"></div>
+  <div id="copy">© 2026 Michael Wahrman. All rights reserved.</div>
+  <div id="toast"></div>
+  <div id="recDot"><i></i><span id="recTime">0:00</span></div>
+  <button id="barBtn" title="Show / hide the controls (H)">☰</button>
+  <div id="help">
+    <button class="x" data-a="info">✕</button>
+    <h3>IBM System/360 Model 75 — control panel</h3>
+    <p>An impression, not a replica: the layout follows the photograph of the real panel, but the lamps are driven by a made-up CPU
+    (counters, jumping addresses, data words with parity bits, shifters, flickering status lamps). Each lamp is a small incandescent bulb:
+    it takes about 20 ms to heat and cools more slowly, glowing orange as it fades. 70 % of the lamps are clear, 15 % red, 15 % amber.
+    As in footage of a real 360/91 panel, the lamps sit in outlined <b>boxes</b>: most boxes are dark, a few are live, and each box goes live or dark all at once,
+    staying put for a few seconds (<b>Box dwell</b>). Inside a live box the lamps flicker with the data, many half-lit. Most boxes are live, so there is activity
+    across the panel at all times; some boxes are <b>frozen</b> for a while (lit, not changing); a few are dark. <b>Activity</b> sets how many boxes are live and how busy they are.</p>
+    <h4>Performance</h4>
+    <p><b>HALT</b> stops everything where it is; the lamps stay lit. Press it again to carry on. <b>Tempo</b> sets the pace of everything (CPU cycles, boxes changing, moving patterns).
+    Moving the Tempo or Activity slider, or pressing ▼ / ▲, ramps it smoothly to the new value over the <b>Ramp time</b> (0 = at once).
+    The top-middle section is red, as in the footage. Every CPU cycle clicks, louder when more lamps change.</p>
+    <h4>On the panel</h4>
+    <p>The panel is flat; the lamps fill it, and the small controls sit in a strip along the bottom (camera view 4, <b>Controls</b>, looks at it close up).
+    Click its switches, knobs and buttons: START, STOP, LOAD, SYSTEM RESET, LAMP TEST, the PATTERN and FILTER knobs, the SPEED · ACTIVITY · VOLTAGE knobs
+    (drag to turn, Shift-click to step back), the red EMERGENCY PULL at the top right. Drag anywhere else to look around; right-drag or Shift-drag to move; wheel or pinch to zoom; double-click to go back to the front view.</p>
+    <h4>Keys</h4>
+    <p><kbd>Space</kbd> start/stop · <kbd>L</kbd> load · <kbd>W</kbd> wait · <kbd>S</kbd> single step · <kbd>T</kbd> lamp test (hold) · <kbd>B</kbd> burst · <kbd>P</kbd> pattern ·
+    <kbd>C</kbd> filter · <kbd>O</kbd> power · <kbd>R</kbd> reset · <kbd>V</kbd> record video · <kbd>M</kbd> sound on/off · <kbd>1</kbd>–<kbd>4</kbd> views ·
+    <kbd>X</kbd> halt · <kbd>[</kbd><kbd>]</kbd> tempo (ramped) · <kbd>←</kbd><kbd>→</kbd> activity (ramped) · <kbd>↑</kbd><kbd>↓</kbd> speed · <kbd>H</kbd> controls · <kbd>I</kbd> this info · <kbd>F</kbd> full screen</p>
+    <h4>MIDI</h4>
+    <p id="midiHelp"></p>
+    <h4>Recording</h4>
+    <p>● Record makes an MP4 of the picture at its full size on screen (up to 3840×2160) with the sound, at a steady 60 (or 30) frames a second;
+    press again to stop, and it downloads. Chrome or Edge.</p>
+  </div>
+</div>
+<div id="bar">
+  <h2>IBM 360/75 panel <span class="ver">CT71.A5.S360SCP · WebGL</span></h2>
+  <div class="grid">
+    <button class="big" data-a="restart" title="Back to how it started (R)">Reset</button>
+    <button class="big" id="b_record" data-a="record" title="Record a video with sound (V)">Record</button>
+    <button id="b_sound" data-a="sound" title="Sound on / off (M)">Sound</button>
+    <button data-a="info" title="Info and help (I)">Info</button>
+  </div>
+  <div class="sec"><span class="t">Performance</span>
+    <button id="b_halt" data-a="halt" title="Halt everything where it is, lamps stay lit; press again to carry on (X)">HALT</button>
+    <div class="ramp"><button data-a="tempoDown" title="Ramp the tempo down to its slowest ([)">▼</button>
+      <label class="sl">Tempo <output id="o_tempo"></output><input type="range" id="s_tempo" min="0" max="1" step="0.001"></label>
+      <button data-a="tempoUp" title="Ramp the tempo up to its fastest (])">▲</button></div>
+    <div class="ramp"><button data-a="actDown" title="Ramp the activity down to its least (←)">▼</button>
+      <label class="sl">Activity <output id="o_activity"></output><input type="range" id="s_activity" min="0" max="1" step="0.001"></label>
+      <button data-a="actUp" title="Ramp the activity up to its most (→)">▲</button></div>
+    <label class="sl">Ramp time <output id="o_ramp"></output><input type="range" id="s_ramp" min="0" max="1" step="0.001"></label>
+  </div>
+  <div class="sec"><span class="t">Machine</span>
+    <div class="grid">
+      <button data-a="start">Start</button><button data-a="stop">Stop</button>
+      <button data-a="wait">Wait</button><button data-a="load">Load (IPL)</button>
+      <button data-a="sysreset">System reset</button><button data-a="test">Lamp test</button>
+      <button data-a="burst">Burst</button><button data-a="power">Power</button>
+    </div>
+    <label>Pattern <select id="pat"></select></label>
+  </div>
+  <div class="sec"><span class="t">Lamps</span>
+    <label>Filter <select id="filt"></select></label>
+    <label>Panel <select id="tone"><option value="light">Light grey</option><option value="dark">Dark</option></select></label>
+    <div id="sliders"></div>
+  </div>
+  <div class="sec"><span class="t">View</span>
+    <label>Camera <select id="view"><option value="front">Front</option><option value="angled">Angled</option><option value="close">Close</option><option value="desk">Controls</option><option value="">(free)</option></select></label>
+  </div>
+  <div class="sec"><span class="t">Video</span>
+    <label>Frame rate <select id="fps"><option value="60">60 fps</option><option value="30">30 fps</option></select></label>
+    <div id="recSt"></div>
+    <button data-a="picture" title="Save a still picture">Save picture</button>
+  </div>
+  <div class="sec"><span class="t">MIDI</span>
+    <button data-a="midi">Connect MIDI</button><div id="midiSt"></div>
+  </div>
+  <div class="sec"><a href="CT71.A5.S360SCP.html" target="_blank">About</a> · <a href="ISSUES.html" target="_blank">Issues</a> · <a href="LICENSES.html" target="_blank">Licences</a></div>
+</div>
+<script src="lib/three.r186.min.js"></script>
+<script src="lib/mp4-muxer.5.2.1.js"></script>
+<script src="lib/ct45.profiles.js"></script>
+<script src="lib/ct45midi.js"></script>
+<script src="CT71.A5.S360SCP_machine.js"></script>
+<script src="CT71.A5.S360SCP_sound.js"></script>
+<script src="CT71.A5.S360SCP_rec.js"></script>
+<script src="CT71.A5.S360SCP_gl.js"></script>
+<script src="CT71.A5.S360SCP_main.js"></script>
+</body>
+</html>
